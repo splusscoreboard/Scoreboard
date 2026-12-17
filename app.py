@@ -8,6 +8,7 @@ import time
 from typing import Any, Literal
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -143,6 +144,13 @@ class ConnectionManager:
 
 
 app = FastAPI(title="Scoreboard Hub API")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 manager = ConnectionManager()
 boards_lock = asyncio.Lock()
 boards: dict[str, dict[str, Any]] = {}
