@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Scoreboard Remote</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --left: #facc15;
+      --right: #38bdf8;
+      --accent: #38bdf8;
+      --border: rgba(148, 163, 184, 0.2);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .row { display: flex; gap: 10px; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+    input, select {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-size: 15px;
+    }
+    button {
+      width: 100%;
+      padding: 14px 10px;
+      border: 0;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      color: #0f172a;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    button.sec { background: #334155; color: var(--text); font-weight: 600; }
+    button.left-btn { background: var(--left); }
+    .score-val {
+      font-size: 42px;
+      font-weight: 800;
+      text-align: center;
+      margin: 6px 0 10px;
+    }
+    .left-val { color: var(--left); }
+    .right-val { color: var(--right); }
+    .meta { font-size: 12px; color: var(--muted); }
+    .status { font-size: 12px; color: var(--muted); word-break: break-word; }
+  </style>
+</head>
+<body>
+  <div class="card row" style="justify-content: space-between;">
+    <div id="boardLabel" class="meta">Board: main</div>
+    <div id="wsLabel" class="meta">WS: ...</div>
+    <div id="seqLabel" class="meta">seq: 0</div>
+  </div>
+
+  <div class="card">
+    <div class="grid-2">
+      <div>
+        <label>Left</label>
+        <div id="leftVal" class="score-val left-val">0</div>
+        <div class="row">
+          <button class="sec" onclick="stepScore('left', -1)">-1</button>
+          <button class="left-btn" onclick="stepScore('left', 1)">+1</button>
+        </div>
+      </div>
+      <div>
+        <label>Right</label>
+        <div id="rightVal" class="score-val right-val">0</div>
+        <div class="row">
+          <button class="sec" onclick="stepScore('right', -1)">-1</button>
+          <button onclick="stepScore('right', 1)">+1</button>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top: 10px;" class="grid-2">
+      <button class="sec" onclick="client.setScore(left, right, true).then(applyState).catch(showErr)">Показать счёт</button>
+      <button class="sec" onclick="resetScore()">Сброс 0:0</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="grid-2" style="margin-bottom: 10px;">
+      <div>
+        <label>Таймер (сек)</label>
+        <input id="timerSec" type="number" value="120" min="0" max="5999" />
+      </div>
+      <div>
+        <label>После финиша</label>
+        <select id="onFinish">
+          <option value="hold">hold</option>
+          <option value="blink">blink</option>
+          <option value="score">score</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-3">
+      <button onclick="startTimer()">Старт</button>
+      <button class="sec" onclick="client.pauseTimer().then(applyState).catch(showErr)">Пауза</button>
+      <button class="sec" onclick="client.resumeTimer().then(applyState).catch(showErr)">Продолжить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-bottom: 10px;">
+      <div style="flex: 1;">
+        <label>Режим для /settings (mode)</label>
+        <select id="settingsMode">
+          <option value="score">score</option>
+          <option value="timer">timer</option>
+        </select>
+      </div>
+      <div style="width: 110px;">
+        <label>Яркость</label>
+        <input id="brightness" type="number" value="40" min="1" max="255" />
+      </div>
+    </div>
+    <button class="sec" onclick="applyBrightness()">Применить яркость</button>
+  </div>
+
+  <div id="status" class="status">Готово</div>
+
+  <script type="module">
+    import { ScoreboardRemoteClient } from "./scoreboardRemote.js";
+
+    const client = new ScoreboardRemoteClient("https://scoreboard-khn8.onrender.com");
+    window.client = client;
+    client.initTelegramWebApp();
+
+    let left = 0;
+    let right = 0;
+
+    document.getElementById("boardLabel").textContent = `Board: ${client.boardId}`;
+
+    function renderScores() {
+      document.getElementById("leftVal").textContent = left;
+      document.getElementById("rightVal").textContent = right;
+    }
+
+    function applyState(state) {
+      if (state.score) {
+        left = Number(state.score.left ?? left);
+        right = Number(state.score.right ?? right);
+        renderScores();
+      }
+      if (typeof state.seq === "number") {
+        document.getElementById("seqLabel").textContent = `seq: ${state.seq}`;
+      }
+      if (typeof state.settings?.brightness === "number") {
+        document.getElementById("brightness").value = state.settings.brightness;
+      }
+      document.getElementById("status").textContent = JSON.stringify(state);
+    }
+
+    function showErr(err) {
+      document.getElementById("status").textContent = `Ошибка: ${err.message || err}`;
+    }
+
+    window.stepScore = async (side, delta) => {
+      if (side === "left") left = Math.max(0, Math.min(99, left + delta));
+      else right = Math.max(0, Math.min(99, right + delta));
+      renderScores();
+      try {
+        applyState(await client.setScore(left, right, true));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    window.resetScore = async () => {
+      left = 0;
+      right = 0;
+      renderScores();
+      try {
+        applyState(await client.setScore(0, 0, true));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    window.startTimer = async () => {
+      const sec = Number(document.getElementById("timerSec").value || 0);
+      const onFinish = document.getElementById("onFinish").value;
+      try {
+        applyState(await client.startTimer(sec, { on_finish: onFinish, switch_mode: true }));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    window.applyBrightness = async () => {
+      const mode = document.getElementById("settingsMode").value;
+      const brightness = Number(document.getElementById("brightness").value || 40);
+      try {
+        applyState(await client.updateSettings({ mode, brightness }));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    client.connectStream(applyState, (wsStatus) => {
+      document.getElementById("wsLabel").textContent = `WS: ${wsStatus}`;
+    });
+  </script>
+</body>
+</html>
