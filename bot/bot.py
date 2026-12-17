@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 import os
 
@@ -12,9 +14,10 @@ from aiogram.types import (
 )
 
 BOT_TOKEN = os.environ["BOT_TOKEN"]
+BOARD_ID = os.getenv("BOARD_ID", "main").strip() or "main"
 WEB_APP_URL = os.environ.get(
     "WEB_APP_URL",
-    "https://<username>.github.io/<repo>/?board=main",
+    f"https://splusscoreboard.github.io/Scoreboard/?board={BOARD_ID}",
 )
 
 
@@ -47,7 +50,10 @@ async def main() -> None:
     dp.message.register(open_remote, CommandStart())
     dp.message.register(open_remote, F.text)
 
-    await dp.start_polling(bot)
+    try:
+        await dp.start_polling(bot)
+    finally:
+        await bot.session.close()
 
 
 if __name__ == "__main__":
