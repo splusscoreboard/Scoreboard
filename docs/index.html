@@ -50,7 +50,7 @@
     }
     .row { display: flex; gap: 10px; align-items: center; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
     label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
     input, select {
       width: 100%;
@@ -60,6 +60,11 @@
       background: #0f172a;
       color: var(--text);
       font-size: 15px;
+    }
+    input[type="color"] {
+      padding: 4px;
+      height: 42px;
+      cursor: pointer;
     }
     button {
       width: 100%;
@@ -72,41 +77,90 @@
       background: var(--accent);
       cursor: pointer;
     }
+    button.ctrl-btn {
+      padding: 18px 12px;
+      font-size: 17px;
+      border-radius: 14px;
+    }
     button.sec { background: #334155; color: var(--text); font-weight: 600; }
     button.left-btn { background: var(--left); }
-    button.small-btn {
-      width: auto;
-      padding: 6px 12px;
-      font-size: 12px;
-      border-radius: 9px;
-    }
     button.mode-on {
       background: var(--active);
       color: #052e16;
     }
+    button.gear-btn {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border-radius: 10px;
+      background: #334155;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 34px;
+    }
     .score-val {
-      font-size: 42px;
+      font-size: 46px;
       font-weight: 800;
       text-align: center;
-      margin: 6px 0 10px;
+      margin: 6px 0 12px;
     }
     .left-val { color: var(--left); }
     .right-val { color: var(--right); }
     .meta { font-size: 12px; color: var(--muted); }
     .status { font-size: 12px; color: var(--muted); word-break: break-word; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.76);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+    .modal-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .color-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .color-item label { margin: 0; font-size: 13px; color: var(--text); }
+    .color-item input[type="color"] { width: 64px; flex: 0 0 64px; }
   </style>
 </head>
 <body>
   <div class="card row" style="justify-content: space-between; flex-wrap: wrap;">
-    <div id="boardLabel" class="meta">Board: main</div>
-    <div id="modeLabel" class="meta">Mode: score</div>
-    <div id="wsLabel" class="meta">WS: ...</div>
-    <div id="seqLabel" class="meta">seq: 0</div>
+    <div class="row" style="gap: 10px; flex-wrap: wrap;">
+      <div id="boardLabel" class="meta">Board: main</div>
+      <div id="modeLabel" class="meta">Mode: score</div>
+      <div id="wsLabel" class="meta">WS: ...</div>
+      <div id="seqLabel" class="meta">seq: 0</div>
+    </div>
+    <button id="openSettingsBtn" class="gear-btn" type="button" aria-label="Настройки" onclick="openSettingsModal()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+      </svg>
+    </button>
   </div>
 
   <div class="card grid-2" style="padding: 8px; margin-bottom: 12px;">
-    <button id="tabScore" class="mode-on" onclick="activateScoreMode()">Счёт</button>
-    <button id="tabTimer" class="sec" onclick="activateTimerMode()">Таймер</button>
+    <button id="tabScore" class="ctrl-btn mode-on" onclick="activateScoreMode()">Счёт</button>
+    <button id="tabTimer" class="ctrl-btn sec" onclick="activateTimerMode()">Таймер</button>
   </div>
 
   <div id="scoreCard" class="card">
@@ -118,22 +172,21 @@
         <label>Left</label>
         <div id="leftVal" class="score-val left-val">0</div>
         <div class="row">
-          <button class="sec" onclick="stepScore('left', -1)">-1</button>
-          <button class="left-btn" onclick="stepScore('left', 1)">+1</button>
+          <button class="ctrl-btn sec" onclick="stepScore('left', -1)">-1</button>
+          <button class="ctrl-btn left-btn" onclick="stepScore('left', 1)">+1</button>
         </div>
       </div>
       <div>
         <label>Right</label>
         <div id="rightVal" class="score-val right-val">0</div>
         <div class="row">
-          <button class="sec" onclick="stepScore('right', -1)">-1</button>
-          <button onclick="stepScore('right', 1)">+1</button>
+          <button class="ctrl-btn sec" onclick="stepScore('right', -1)">-1</button>
+          <button class="ctrl-btn" onclick="stepScore('right', 1)">+1</button>
         </div>
       </div>
     </div>
-    <div style="margin-top: 10px;" class="grid-2">
-      <button class="sec" onclick="sendScore()">Показать счёт</button>
-      <button class="sec" onclick="resetScore()">Сброс 0:0</button>
+    <div style="margin-top: 12px;">
+      <button class="ctrl-btn sec" onclick="resetScore()">Сброс 0:0</button>
     </div>
   </div>
 
@@ -142,7 +195,7 @@
       <span class="badge">Режим: Таймер</span>
       <span id="timerLiveMeta" class="meta">0 сек · стоп</span>
     </div>
-    <div class="grid-2" style="margin-bottom: 10px;">
+    <div class="grid-2" style="margin-bottom: 12px;">
       <div>
         <label>Таймер (сек)</label>
         <input id="timerSec" type="number" value="120" min="0" max="5999" />
@@ -157,27 +210,65 @@
       </div>
     </div>
     <div class="grid-3">
-      <button onclick="startTimer()">Старт</button>
-      <button class="sec" onclick="pauseTimer()">Пауза</button>
-      <button class="sec" onclick="resumeTimer()">Продолжить</button>
+      <button class="ctrl-btn" onclick="startTimer()">Старт</button>
+      <button class="ctrl-btn sec" onclick="pauseTimer()">Пауза</button>
+      <button class="ctrl-btn sec" onclick="resumeTimer()">Продолжить</button>
     </div>
   </div>
 
-  <div class="card">
-    <div class="row" style="margin-bottom: 10px;">
-      <div style="flex: 1;">
-        <label>Режим для /settings (mode)</label>
-        <select id="settingsMode">
-          <option value="score">score</option>
-          <option value="timer">timer</option>
-        </select>
+  <div id="settingsModal" class="modal-backdrop hidden" onclick="handleBackdropClick(event)">
+    <div class="modal-card">
+      <div class="card-head">
+        <strong style="font-size: 16px;">Настройки режима</strong>
+        <button class="sec" type="button" style="width: auto; padding: 6px 12px; font-size: 13px;" onclick="closeSettingsModal()">Закрыть</button>
       </div>
-      <div style="width: 110px;">
-        <label>Яркость</label>
-        <input id="brightness" type="number" value="40" min="1" max="255" />
+
+      <div class="grid-2" style="margin-bottom: 12px;">
+        <div>
+          <label>Режим</label>
+          <select id="settingsMode" onchange="toggleSettingsModeFields()">
+            <option value="score">score</option>
+            <option value="timer">timer</option>
+          </select>
+        </div>
+        <div>
+          <label>Яркость</label>
+          <input id="brightness" type="number" value="40" min="1" max="255" />
+        </div>
       </div>
+
+      <div id="scoreColorsBox">
+        <div class="color-item">
+          <label for="colorLeft">Цвет Left</label>
+          <input id="colorLeft" type="color" value="#facc15" />
+        </div>
+        <div class="color-item">
+          <label for="colorRight">Цвет Right</label>
+          <input id="colorRight" type="color" value="#38bdf8" />
+        </div>
+        <div class="color-item">
+          <label for="colorDefaultScore">Цвет по умолчанию</label>
+          <input id="colorDefaultScore" type="color" value="#00ff78" />
+        </div>
+      </div>
+
+      <div id="timerColorsBox" class="hidden">
+        <div class="color-item">
+          <label for="colorTimerMain">Цвет таймера (100%)</label>
+          <input id="colorTimerMain" type="color" value="#00ff78" />
+        </div>
+        <div class="color-item">
+          <label for="colorTimerMid">Цвет при &le; 44%</label>
+          <input id="colorTimerMid" type="color" value="#ff9900" />
+        </div>
+        <div class="color-item">
+          <label for="colorTimerLow">Цвет при &le; 15%</label>
+          <input id="colorTimerLow" type="color" value="#ff2222" />
+        </div>
+      </div>
+
+      <button class="ctrl-btn" type="button" onclick="saveSettings()">Сохранить настройки</button>
     </div>
-    <button class="sec" onclick="applyBrightness()">Применить яркость</button>
   </div>
 
   <div id="status" class="status">Готово</div>
@@ -353,6 +444,12 @@
 
     document.getElementById("boardLabel").textContent = `Board: ${client.boardId}`;
 
+    function setRootColor(cssVar, hex) {
+      if (typeof hex === "string" && /^#[0-9a-fA-F]{6}$/.test(hex)) {
+        document.documentElement.style.setProperty(cssVar, hex);
+      }
+    }
+
     function renderScores() {
       document.getElementById("leftVal").textContent = left;
       document.getElementById("rightVal").textContent = right;
@@ -366,9 +463,32 @@
 
       const tabScore = document.getElementById("tabScore");
       const tabTimer = document.getElementById("tabTimer");
-      tabScore.className = isScore ? "mode-on" : "sec";
-      tabTimer.className = !isScore ? "mode-on" : "sec";
+      tabScore.className = isScore ? "ctrl-btn mode-on" : "ctrl-btn sec";
+      tabTimer.className = !isScore ? "ctrl-btn mode-on" : "ctrl-btn sec";
     }
+
+    window.toggleSettingsModeFields = () => {
+      const mode = document.getElementById("settingsMode").value;
+      const isTimer = mode === "timer";
+      document.getElementById("scoreColorsBox").classList.toggle("hidden", isTimer);
+      document.getElementById("timerColorsBox").classList.toggle("hidden", !isTimer);
+    };
+
+    window.openSettingsModal = () => {
+      document.getElementById("settingsMode").value = activeMode;
+      toggleSettingsModeFields();
+      document.getElementById("settingsModal").classList.remove("hidden");
+    };
+
+    window.closeSettingsModal = () => {
+      document.getElementById("settingsModal").classList.add("hidden");
+    };
+
+    window.handleBackdropClick = (event) => {
+      if (event.target.id === "settingsModal") {
+        closeSettingsModal();
+      }
+    };
 
     function applyState(state) {
       if (state.active_mode === "score" || state.active_mode === "timer") {
@@ -394,8 +514,31 @@
         client.lastSeq = state.seq;
         document.getElementById("seqLabel").textContent = `seq: ${state.seq}`;
       }
-      if (typeof state.settings?.brightness === "number") {
-        document.getElementById("brightness").value = state.settings.brightness;
+      if (state.settings) {
+        if (typeof state.settings.brightness === "number") {
+          document.getElementById("brightness").value = state.settings.brightness;
+        }
+        if (state.settings.colors) {
+          if (state.settings.colors.left) {
+            document.getElementById("colorLeft").value = state.settings.colors.left;
+            setRootColor("--left", state.settings.colors.left);
+          }
+          if (state.settings.colors.right) {
+            document.getElementById("colorRight").value = state.settings.colors.right;
+            setRootColor("--right", state.settings.colors.right);
+          }
+          if (state.settings.colors.default) {
+            document.getElementById("colorDefaultScore").value = state.settings.colors.default;
+          }
+        }
+        if (Array.isArray(state.settings.color_stages) && state.settings.color_stages.length > 0) {
+          const sorted = [...state.settings.color_stages].sort(
+            (a, b) => Number(b.remaining_pct) - Number(a.remaining_pct)
+          );
+          if (sorted[0]?.color) document.getElementById("colorTimerMain").value = sorted[0].color;
+          if (sorted[1]?.color) document.getElementById("colorTimerMid").value = sorted[1].color;
+          if (sorted[2]?.color) document.getElementById("colorTimerLow").value = sorted[2].color;
+        }
       }
       document.getElementById("status").textContent = JSON.stringify(state);
     }
@@ -448,14 +591,6 @@
       }
     };
 
-    window.sendScore = async () => {
-      try {
-        applyState(await client.setScore(left, right, true));
-      } catch (e) {
-        await handleScoreError(e);
-      }
-    };
-
     window.resetScore = async () => {
       left = 0;
       right = 0;
@@ -493,11 +628,29 @@
       }
     };
 
-    window.applyBrightness = async () => {
+    window.saveSettings = async () => {
       const mode = document.getElementById("settingsMode").value;
-      const brightness = Number(document.getElementById("brightness").value || 40);
+      const brightness = Math.max(1, Math.min(255, Number(document.getElementById("brightness").value || 40)));
+      const payload = { mode, brightness };
+
+      if (mode === "score") {
+        payload.colors = {
+          left: document.getElementById("colorLeft").value,
+          right: document.getElementById("colorRight").value,
+          default: document.getElementById("colorDefaultScore").value,
+        };
+      } else {
+        payload.color_stages = [
+          { remaining_pct: 100, color: document.getElementById("colorTimerMain").value },
+          { remaining_pct: 44, color: document.getElementById("colorTimerMid").value },
+          { remaining_pct: 15, color: document.getElementById("colorTimerLow").value },
+        ];
+      }
+
       try {
-        applyState(await client.updateSettings({ mode, brightness }));
+        const nextState = await client.updateSettings(payload);
+        applyState(nextState);
+        closeSettingsModal();
       } catch (e) {
         showErr(e);
       }
