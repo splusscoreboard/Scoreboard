@@ -14,6 +14,7 @@
       --left: #facc15;
       --right: #38bdf8;
       --accent: #38bdf8;
+      --active: #22c55e;
       --border: rgba(148, 163, 184, 0.2);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -31,6 +32,22 @@
       padding: 14px;
       margin-bottom: 12px;
     }
+    .hidden { display: none !important; }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+    }
     .row { display: flex; gap: 10px; align-items: center; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
     .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -46,10 +63,10 @@
     }
     button {
       width: 100%;
-      padding: 14px 10px;
+      padding: 13px 10px;
       border: 0;
       border-radius: 12px;
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 700;
       color: #0f172a;
       background: var(--accent);
@@ -57,6 +74,16 @@
     }
     button.sec { background: #334155; color: var(--text); font-weight: 600; }
     button.left-btn { background: var(--left); }
+    button.small-btn {
+      width: auto;
+      padding: 6px 12px;
+      font-size: 12px;
+      border-radius: 9px;
+    }
+    button.mode-on {
+      background: var(--active);
+      color: #052e16;
+    }
     .score-val {
       font-size: 42px;
       font-weight: 800;
@@ -70,13 +97,22 @@
   </style>
 </head>
 <body>
-  <div class="card row" style="justify-content: space-between;">
+  <div class="card row" style="justify-content: space-between; flex-wrap: wrap;">
     <div id="boardLabel" class="meta">Board: main</div>
+    <div id="modeLabel" class="meta">Mode: score</div>
     <div id="wsLabel" class="meta">WS: ...</div>
     <div id="seqLabel" class="meta">seq: 0</div>
   </div>
 
-  <div class="card">
+  <div class="card grid-2" style="padding: 8px; margin-bottom: 12px;">
+    <button id="tabScore" class="mode-on" onclick="activateScoreMode()">Счёт</button>
+    <button id="tabTimer" class="sec" onclick="activateTimerMode()">Таймер</button>
+  </div>
+
+  <div id="scoreCard" class="card">
+    <div class="card-head">
+      <span class="badge">Режим: Счёт</span>
+    </div>
     <div class="grid-2">
       <div>
         <label>Left</label>
@@ -101,7 +137,11 @@
     </div>
   </div>
 
-  <div class="card">
+  <div id="timerCard" class="card hidden">
+    <div class="card-head">
+      <span class="badge">Режим: Таймер</span>
+      <span id="timerLiveMeta" class="meta">0 сек · стоп</span>
+    </div>
     <div class="grid-2" style="margin-bottom: 10px;">
       <div>
         <label>Таймер (сек)</label>
@@ -162,8 +202,12 @@
         tg?.expand?.();
       }
 
+      boardBaseUrl() {
+        return `${this.baseUrl}/api/boards/${encodeURIComponent(this.boardId)}`;
+      }
+
       apiUrl(endpoint) {
-        return `${this.baseUrl}/api/boards/${encodeURIComponent(this.boardId)}/${endpoint}`;
+        return `${this.boardBaseUrl()}/${endpoint}`;
       }
 
       wsUrl() {
@@ -171,6 +215,19 @@
           s ? "wss://" : "ws://"
         );
         return `${wsBase}/ws/boards/${encodeURIComponent(this.boardId)}`;
+      }
+
+      async getState() {
+        const res = await fetch(this.boardBaseUrl(), { method: "GET", cache: "no-store" });
+        const rawText = await res.text();
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${rawText}`);
+        }
+        const parsed = JSON.parse(rawText);
+        if (typeof parsed.seq === "number") {
+          this.lastSeq = parsed.seq;
+        }
+        return parsed;
       }
 
       async postJson(endpoint, payload) {
@@ -219,8 +276,8 @@
         });
       }
 
-      pauseTimer() {
-        return this.postJson("timer", { running: false });
+      pauseTimer(switchMode = false) {
+        return this.postJson("timer", { running: false, switch_mode: switchMode });
       }
 
       resumeTimer(seconds, switchMode = true) {
@@ -235,7 +292,7 @@
         return this.postJson("settings", settings);
       }
 
-      connectStream(onState, onStatus) {
+      connectStream(onState, onStatus, onOpenSync) {
         if (typeof WebSocket === "undefined") return () => {};
 
         let closedByUser = false;
@@ -246,7 +303,10 @@
           const ws = new WebSocket(this.wsUrl());
           this.socket = ws;
 
-          ws.onopen = () => onStatus?.("connected");
+          ws.onopen = () => {
+            onStatus?.("connected");
+            onOpenSync?.();
+          };
           ws.onmessage = (event) => {
             try {
               const data = JSON.parse(String(event.data));
@@ -287,6 +347,9 @@
 
     let left = 0;
     let right = 0;
+    let confirmedLeft = 0;
+    let confirmedRight = 0;
+    let activeMode = "score";
 
     document.getElementById("boardLabel").textContent = `Board: ${client.boardId}`;
 
@@ -295,13 +358,40 @@
       document.getElementById("rightVal").textContent = right;
     }
 
+    function renderMode() {
+      const isScore = activeMode === "score";
+      document.getElementById("modeLabel").textContent = `Mode: ${activeMode}`;
+      document.getElementById("scoreCard").classList.toggle("hidden", !isScore);
+      document.getElementById("timerCard").classList.toggle("hidden", isScore);
+
+      const tabScore = document.getElementById("tabScore");
+      const tabTimer = document.getElementById("tabTimer");
+      tabScore.className = isScore ? "mode-on" : "sec";
+      tabTimer.className = !isScore ? "mode-on" : "sec";
+    }
+
     function applyState(state) {
+      if (state.active_mode === "score" || state.active_mode === "timer") {
+        activeMode = state.active_mode;
+        renderMode();
+      }
       if (state.score) {
-        left = Number(state.score.left ?? left);
-        right = Number(state.score.right ?? right);
+        confirmedLeft = Number(state.score.left ?? confirmedLeft);
+        confirmedRight = Number(state.score.right ?? confirmedRight);
+        left = confirmedLeft;
+        right = confirmedRight;
         renderScores();
       }
+      if (state.timer) {
+        const sec = Number(state.timer.seconds ?? 0);
+        const runText = state.timer.running ? "идёт" : "стоп";
+        document.getElementById("timerLiveMeta").textContent = `${sec} сек · ${runText}`;
+        if (typeof state.timer.on_finish === "string") {
+          document.getElementById("onFinish").value = state.timer.on_finish;
+        }
+      }
       if (typeof state.seq === "number") {
+        client.lastSeq = state.seq;
         document.getElementById("seqLabel").textContent = `seq: ${state.seq}`;
       }
       if (typeof state.settings?.brightness === "number") {
@@ -310,9 +400,42 @@
       document.getElementById("status").textContent = JSON.stringify(state);
     }
 
+    async function syncFromServer() {
+      try {
+        const state = await client.getState();
+        applyState(state);
+      } catch (e) {
+        showErr(e);
+      }
+    }
+
+    async function handleScoreError(err) {
+      left = confirmedLeft;
+      right = confirmedRight;
+      renderScores();
+      showErr(err);
+      await syncFromServer();
+    }
+
     function showErr(err) {
       document.getElementById("status").textContent = `Ошибка: ${err.message || err}`;
     }
+
+    window.activateScoreMode = async () => {
+      try {
+        applyState(await client.setScore(confirmedLeft, confirmedRight, true));
+      } catch (e) {
+        await handleScoreError(e);
+      }
+    };
+
+    window.activateTimerMode = async () => {
+      try {
+        applyState(await client.postJson("timer", { switch_mode: true }));
+      } catch (e) {
+        showErr(e);
+      }
+    };
 
     window.stepScore = async (side, delta) => {
       if (side === "left") left = Math.max(0, Math.min(99, left + delta));
@@ -321,7 +444,7 @@
       try {
         applyState(await client.setScore(left, right, true));
       } catch (e) {
-        showErr(e);
+        await handleScoreError(e);
       }
     };
 
@@ -329,7 +452,7 @@
       try {
         applyState(await client.setScore(left, right, true));
       } catch (e) {
-        showErr(e);
+        await handleScoreError(e);
       }
     };
 
@@ -340,7 +463,7 @@
       try {
         applyState(await client.setScore(0, 0, true));
       } catch (e) {
-        showErr(e);
+        await handleScoreError(e);
       }
     };
 
@@ -356,7 +479,7 @@
 
     window.pauseTimer = async () => {
       try {
-        applyState(await client.pauseTimer());
+        applyState(await client.pauseTimer(false));
       } catch (e) {
         showErr(e);
       }
@@ -364,7 +487,7 @@
 
     window.resumeTimer = async () => {
       try {
-        applyState(await client.resumeTimer());
+        applyState(await client.resumeTimer(undefined, true));
       } catch (e) {
         showErr(e);
       }
@@ -380,9 +503,20 @@
       }
     };
 
-    client.connectStream(applyState, (wsStatus) => {
-      document.getElementById("wsLabel").textContent = `WS: ${wsStatus}`;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        syncFromServer();
+      }
     });
+
+    syncFromServer();
+    client.connectStream(
+      applyState,
+      (wsStatus) => {
+        document.getElementById("wsLabel").textContent = `WS: ${wsStatus}`;
+      },
+      syncFromServer
+    );
   </script>
 </body>
 </html>

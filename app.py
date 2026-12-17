@@ -326,8 +326,8 @@ async def update_score(board_id: str, payload: ScorePayload) -> dict[str, Any]:
         elif payload.right_delta != 0:
             score["right"] = max(0, min(9999, score["right"] + payload.right_delta))
 
-        if payload.switch_mode:
-            board["active_mode"] = "score"
+        # Строго один активный режим: при работе со счётом всегда включаем score
+        board["active_mode"] = "score"
 
         board["seq"] += 1
         _save_state_if_configured()
