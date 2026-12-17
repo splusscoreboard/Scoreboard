@@ -96,7 +96,7 @@
       </div>
     </div>
     <div style="margin-top: 10px;" class="grid-2">
-      <button class="sec" onclick="client.setScore(left, right, true).then(applyState).catch(showErr)">Показать счёт</button>
+      <button class="sec" onclick="sendScore()">Показать счёт</button>
       <button class="sec" onclick="resetScore()">Сброс 0:0</button>
     </div>
   </div>
@@ -118,8 +118,8 @@
     </div>
     <div class="grid-3">
       <button onclick="startTimer()">Старт</button>
-      <button class="sec" onclick="client.pauseTimer().then(applyState).catch(showErr)">Пауза</button>
-      <button class="sec" onclick="client.resumeTimer().then(applyState).catch(showErr)">Продолжить</button>
+      <button class="sec" onclick="pauseTimer()">Пауза</button>
+      <button class="sec" onclick="resumeTimer()">Продолжить</button>
     </div>
   </div>
 
@@ -143,7 +143,143 @@
   <div id="status" class="status">Готово</div>
 
   <script type="module">
-    import { ScoreboardRemoteClient } from "./scoreboardRemote.js";
+    class ScoreboardRemoteClient {
+      constructor(baseUrl = "https://scoreboard-khn8.onrender.com", boardId) {
+        this.baseUrl = baseUrl.replace(/\/+$/, "");
+        const queryBoard =
+          typeof window !== "undefined"
+            ? new URLSearchParams(window.location.search).get("board")
+            : null;
+        this.boardId = (boardId || queryBoard || "main").trim() || "main";
+        this.socket = null;
+        this.lastSeq = 0;
+      }
+
+      initTelegramWebApp() {
+        if (typeof window === "undefined") return;
+        const tg = window.Telegram?.WebApp;
+        tg?.ready?.();
+        tg?.expand?.();
+      }
+
+      apiUrl(endpoint) {
+        return `${this.baseUrl}/api/boards/${encodeURIComponent(this.boardId)}/${endpoint}`;
+      }
+
+      wsUrl() {
+        const wsBase = this.baseUrl.replace(/^http(s?):\/\//i, (_, s) =>
+          s ? "wss://" : "ws://"
+        );
+        return `${wsBase}/ws/boards/${encodeURIComponent(this.boardId)}`;
+      }
+
+      async postJson(endpoint, payload) {
+        const headers = { "Content-Type": "application/json" };
+        const initData =
+          typeof window !== "undefined" ? window.Telegram?.WebApp?.initData : undefined;
+        if (initData) {
+          headers["X-Telegram-Init-Data"] = initData;
+        }
+
+        const res = await fetch(this.apiUrl(endpoint), {
+          method: "POST",
+          headers,
+          body: JSON.stringify(payload),
+        });
+
+        const rawText = await res.text();
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}: ${rawText}`);
+        }
+
+        const parsed = JSON.parse(rawText);
+        if (typeof parsed.seq === "number") {
+          this.lastSeq = parsed.seq;
+        }
+        return parsed;
+      }
+
+      setScore(left, right, switchMode = true) {
+        return this.postJson("score", {
+          left: Math.max(0, Math.min(99, Math.trunc(left))),
+          right: Math.max(0, Math.min(99, Math.trunc(right))),
+          switch_mode: switchMode,
+        });
+      }
+
+      startTimer(seconds, options = {}) {
+        const sec = Math.max(0, Math.min(5999, Math.trunc(seconds)));
+        return this.postJson("timer", {
+          seconds: sec,
+          duration_sec: options.duration_sec ?? sec,
+          running: true,
+          direction: options.direction ?? "down",
+          on_finish: options.on_finish ?? "hold",
+          switch_mode: options.switch_mode ?? true,
+        });
+      }
+
+      pauseTimer() {
+        return this.postJson("timer", { running: false });
+      }
+
+      resumeTimer(seconds, switchMode = true) {
+        const payload = { running: true, switch_mode: switchMode };
+        if (typeof seconds === "number") {
+          payload.seconds = Math.max(0, Math.min(5999, Math.trunc(seconds)));
+        }
+        return this.postJson("timer", payload);
+      }
+
+      updateSettings(settings) {
+        return this.postJson("settings", settings);
+      }
+
+      connectStream(onState, onStatus) {
+        if (typeof WebSocket === "undefined") return () => {};
+
+        let closedByUser = false;
+        let reconnectTimer;
+
+        const connect = () => {
+          if (closedByUser) return;
+          const ws = new WebSocket(this.wsUrl());
+          this.socket = ws;
+
+          ws.onopen = () => onStatus?.("connected");
+          ws.onmessage = (event) => {
+            try {
+              const data = JSON.parse(String(event.data));
+              if (typeof data.seq === "number") {
+                if (this.lastSeq !== 0 && data.seq < this.lastSeq) return;
+                this.lastSeq = data.seq;
+              }
+              onState(data);
+            } catch {
+              onStatus?.("error");
+            }
+          };
+          ws.onerror = () => onStatus?.("error");
+          ws.onclose = () => {
+            onStatus?.("disconnected");
+            if (!closedByUser) {
+              reconnectTimer = window.setTimeout(connect, 2000);
+            }
+          };
+        };
+
+        connect();
+
+        return () => {
+          closedByUser = true;
+          if (reconnectTimer !== undefined) {
+            window.clearTimeout(reconnectTimer);
+          }
+          this.socket?.close();
+          this.socket = null;
+        };
+      }
+    }
 
     const client = new ScoreboardRemoteClient("https://scoreboard-khn8.onrender.com");
     window.client = client;
@@ -189,6 +325,14 @@
       }
     };
 
+    window.sendScore = async () => {
+      try {
+        applyState(await client.setScore(left, right, true));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
     window.resetScore = async () => {
       left = 0;
       right = 0;
@@ -205,6 +349,22 @@
       const onFinish = document.getElementById("onFinish").value;
       try {
         applyState(await client.startTimer(sec, { on_finish: onFinish, switch_mode: true }));
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    window.pauseTimer = async () => {
+      try {
+        applyState(await client.pauseTimer());
+      } catch (e) {
+        showErr(e);
+      }
+    };
+
+    window.resumeTimer = async () => {
+      try {
+        applyState(await client.resumeTimer());
       } catch (e) {
         showErr(e);
       }
