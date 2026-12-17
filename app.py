@@ -7,7 +7,7 @@ import re
 import time
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, field_validator
 
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -148,9 +148,11 @@ boards_lock = asyncio.Lock()
 boards: dict[str, dict[str, Any]] = {}
 
 
-def _advance_timer_locked(board: dict[str, Any], now_mono: float) -> None:
+def _advance_timer_locked(board: dict[str, Any], now_mono: float) -> bool:
+    """Возвращает True, если таймер изменил состояние (остановился на 0 или переключил режим)."""
     timer = board["timer"]
     last_mono = timer.get("_last_tick_mono")
+    changed = False
     if timer["running"] and last_mono is not None:
         elapsed = int(now_mono - last_mono)
         if elapsed > 0:
@@ -161,12 +163,14 @@ def _advance_timer_locked(board: dict[str, Any], now_mono: float) -> None:
                 if new_sec == 0:
                     timer["running"] = False
                     timer["_last_tick_mono"] = None
+                    changed = True
                     if timer["on_finish"] == "score":
                         board["active_mode"] = "score"
             else:
                 timer["seconds"] = timer["seconds"] + elapsed
     elif timer["running"] and last_mono is None:
         timer["_last_tick_mono"] = now_mono
+    return changed
 
 
 def _build_ws_frame(board: dict[str, Any]) -> dict[str, Any]:
@@ -234,6 +238,30 @@ async def _get_or_create_board_locked(board_id: str) -> dict[str, Any]:
         boards[board_id] = make_default_board(board_id)
     _advance_timer_locked(boards[board_id], time.monotonic())
     return boards[board_id]
+
+
+@app.api_route("/cron", methods=["GET", "POST"])
+async def cron_tick() -> dict[str, Any]:
+    now_mono = time.monotonic()
+    to_broadcast: list[tuple[str, dict[str, Any]]] = []
+
+    async with boards_lock:
+        for board_id, board in boards.items():
+            if _advance_timer_locked(board, now_mono):
+                board["seq"] += 1
+                to_broadcast.append((board_id, _build_ws_frame(board)))
+        if to_broadcast:
+            _save_state_if_configured()
+        board_count = len(boards)
+
+    for board_id, frame in to_broadcast:
+        await manager.broadcast(board_id, frame)
+
+    return {
+        "status": "ok",
+        "boards_count": board_count,
+        "updated_boards": len(to_broadcast),
+    }
 
 
 @app.get("/api/boards/{board_id}")
